@@ -2,6 +2,8 @@
 
 Custom GKI kernel for **POCO X7 Pro / Redmi Turbo 4 (`rodin`)**, MediaTek Dimensity 8400-Ultra (MT6899).
 
+By **@dv_Achraf** (Telegram).
+
 | | |
 |---|---|
 | Version | **v1.2** |
@@ -28,6 +30,12 @@ calls, touch, charging.
   - TCP BBR as default congestion control: fewer retransmits, shorter radio-on time
   - Dirty page writeback every 15 s instead of 5 s: fewer storage wakeups
 - **KernelSU-Next** built in (optional).
+- **Baseband-guard** (v1.3+, optional, on by default): a kernel security
+  module that blocks root apps and scripts from writing to critical
+  partitions (modem, bootloader, nvram, ...), to prevent hard bricks.
+  `boot`, `init_boot`, `vendor_boot`, `dtbo`, `vbmeta`, `recovery` stay
+  writable, so kernels can still be flashed with Kernel Flasher. System
+  updates, fastboot and recovery are not affected.
 - **KMI check in every build:** the kernel is checked against all 596 stock
   rodin modules (vendor_dlkm, vendor_ramdisk, system_dlkm). Result:
   `KMI_CHECK.txt` in each build.
@@ -73,6 +81,7 @@ Only for rodin. The zip checks the device name before flashing.
    - `oplus_compat`: ColorOS compatibility on/off
    - `oplus_project`: `0` = read from the Xiaomi bootloader, or the donor device's OPlus project number
    - `power_profile`: power tweaks on/off
+   - `baseband_guard`: partition write protection on/off
    - `gki_ref`: GKI release (default 6.6.89; keep it matching the stock kernel)
    - `release_tag`: publish a GitHub Release (needs `release-notes/<tag>.md`)
    - `image_run_id`: repack only (see below)
@@ -107,6 +116,7 @@ release-notes/              Text of each GitHub Release
 - **osm0sis**: AnyKernel3
 - **topjohnwu**: Magisk (arm64 `magiskboot` and `busybox` used in the flashing zip)
 - **crDroid**: prebuilt stock rodin modules used by the KMI check
+- **vc-teahouse**: Baseband-guard (GPL-2.0)
 
 ## License
 

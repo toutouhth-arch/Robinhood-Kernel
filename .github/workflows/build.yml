@@ -6,7 +6,7 @@ on:
       kernel_name:
         description: "Name suffix shown in uname / About phone"
         required: true
-        default: "-Robinhood-v1.2"
+        default: "-Robinhood-v1.3"
         type: string
       root:
         description: "Root solution"
@@ -26,6 +26,11 @@ on:
         required: true
         default: "0"
         type: string
+      baseband_guard:
+        description: "Baseband-guard: block root apps from writing modem/bootloader partitions"
+        required: true
+        default: true
+        type: boolean
       power_profile:
         description: "Power profile: less heat, longer battery"
         required: true
@@ -128,6 +133,23 @@ jobs:
           grep -n "FALLBACK :=" common/drivers/kernelsu/Kbuild
           echo "CONFIG_KSU=y" >> common/arch/arm64/configs/gki_defconfig
 
+      - name: Add Baseband-guard
+        if: ${{ inputs.image_run_id == '' && inputs.baseband_guard }}
+        run: |
+          cd ~/kernel
+          curl -LSs https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh | bash
+          # Kleaf only sees files inside common/: replace the symlink with a real copy
+          rm -f common/security/baseband-guard
+          cp -rL Baseband-guard common/security/baseband-guard
+          rm -rf common/security/baseband-guard/.git common/security/baseband-guard/.github
+          if find common/security/baseband-guard -type l | grep -q .; then
+            echo "Symlinks left:"; find common/security/baseband-guard -type l; exit 1
+          fi
+          # Add baseband_guard to the default LSM list, right after selinux
+          sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' common/security/Kconfig
+          grep -n -A12 '^config LSM$' common/security/Kconfig | grep default
+          echo "CONFIG_BBG=y" >> common/arch/arm64/configs/gki_defconfig
+
       - name: Apply Robinhood changes
         if: ${{ inputs.image_run_id == '' }}
         run: |
@@ -201,6 +223,12 @@ jobs:
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3 ak3
           rm -rf ak3/.git ak3/.github ak3/modules ak3/patch ak3/ramdisk ak3/README.md
           cp "$GITHUB_WORKSPACE/robinhood/anykernel/anykernel.sh" ak3/anykernel.sh
+          cp "$GITHUB_WORKSPACE/robinhood/anykernel/banner" ak3/banner
+          NAME='${{ inputs.kernel_name }}'
+          printf 'Version: %s\n' "${NAME#-}" > ak3/version
+          # Flash output shows only Robinhood branding
+          sed -i -e '/AnyKernel3 by osm0sis/d' -e "/grep -oE 'AK_BASE/d" ak3/META-INF/com/google/android/update-binary
+          if grep -n "AnyKernel3 by" ak3/META-INF/com/google/android/update-binary; then echo "banner not removed"; exit 1; fi
 
           # AnyKernel3 ships 32-bit ARM tools. rodin's Cortex-A725 cores run
           # 64-bit code only, so magiskboot/busybox fail ("syntax error").
@@ -223,7 +251,6 @@ jobs:
             file ak3/tools/$t | grep -q 'ARM aarch64' || { echo "ERROR: $t is not arm64"; exit 1; }
           done
           cp kernel/dist/Image ak3/Image
-          NAME='${{ inputs.kernel_name }}'
           ZIP="Robinhood${NAME#-Robinhood}-rodin-${{ inputs.root }}-$(date +%Y%m%d).zip"
           (cd ak3 && zip -r9 "../$ZIP" . -x '*.placeholder')
           mkdir -p ~/upload && mv "$ZIP" ~/upload/

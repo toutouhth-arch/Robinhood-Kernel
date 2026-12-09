@@ -1,11 +1,11 @@
 ### AnyKernel3 Ramdisk Mod Script
 ## osm0sis @ xda-developers
-## Robinhood Kernel for POCO X7 Pro / Redmi Turbo 4 (rodin)
+## Robinhood Kernel for POCO X7 Pro / Redmi Turbo 4 (rodin) by @dv_Achraf
 
 ### AnyKernel setup
 # global properties
 properties() { '
-kernel.string=Robinhood Kernel for POCO X7 Pro (rodin)
+kernel.string=Robinhood Kernel by @dv_Achraf
 do.devicecheck=1
 do.modules=0
 do.systemless=0

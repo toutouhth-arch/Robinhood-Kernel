@@ -1,5 +1,5 @@
 #!/system/bin/sh
-ui_print "- Robinhood Control (bypass charging)"
+ui_print "- Robinhood Control (bypass charging) by @dv_Achraf"
 DEV=$(getprop ro.product.vendor.device); [ -n "$DEV" ] || DEV=$(getprop ro.product.device)
 case "$DEV" in
 	rodin*) ui_print "- Device: $DEV" ;;
