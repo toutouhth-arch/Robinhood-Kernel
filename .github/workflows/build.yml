@@ -37,7 +37,7 @@ on:
         default: true
         type: boolean
       gki_ref:
-        description: "GKI release for common. Default = 6.6.89, same as stock HyperOS 3 (needed by the MediaTek camera driver). Empty = latest android15-6.6-lts"
+        description: "GKI release for common (default 6.6.89, same as stock). Empty = latest android15-6.6-lts"
         required: false
         default: "refs/tags/android15-6.6-2025-06_r30"
         type: string
