@@ -164,9 +164,11 @@ jobs:
           git -C ~/adios checkout -q $ADIOS_COMMIT
           B=~/kernel/common/block
           # Take block/adios.c from the newest stable patch for 6.12 (closest to 6.6)
-          awk '/^\+\+\+ b\/block\/adios.c/{f=1;next} f&&/^diff --git/{f=0} f&&/^@@/{next} f{sub(/^\+/,""); print}' \
+          awk '/^\+\+\+ b\/block\/adios.c/{f=1;next} f&&/^diff --git/{f=0} f&&/^@@/{next} f&&/^\\ No newline/{next} f{sub(/^\+/,""); print}' \
             ~/adios/patches/stable/0001-linux6.12.44-ADIOS-3.3.0.patch > $B/adios.c
           test -s $B/adios.c
+          ! grep -n '^\\ No newline' $B/adios.c
+          tail -n 2 $B/adios.c
           # 6.6 has no BLK_FEAT_ROTATIONAL (6.11+): use the queue flag
           sed -i 's/!!(q->limits.features & BLK_FEAT_ROTATIONAL)/!blk_queue_nonrot(q)/' $B/adios.c
           ! grep -n 'BLK_FEAT_' $B/adios.c
