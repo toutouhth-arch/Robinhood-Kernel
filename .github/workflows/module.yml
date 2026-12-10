@@ -1,16 +1,17 @@
-name: Build Robinhood Control module
+name: Build Robinhood modules
 
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Also attach the module zip to this existing Release (e.g. v1.2). Empty = artifact only"
+        description: "Also attach the module zips to this existing Release (e.g. v1.4). Empty = artifact only"
         required: false
         default: ""
         type: string
   push:
     paths:
       - "module/**"
+      - "module-perf/**"
       - ".github/workflows/module.yml"
 
 jobs:
@@ -23,23 +24,28 @@ jobs:
 
       - name: Check scripts
         run: |
-          for f in module/*.sh; do sh -n "$f" && echo "ok $f"; done
+          for f in module/*.sh module-perf/*.sh; do sh -n "$f" && echo "ok $f"; done
 
       - name: Package
         run: |
-          VER=$(sed -n 's/^version=//p' module/module.prop)
-          ZIP="Robinhood-Control-$VER.zip"
-          (cd module && zip -r9 "../$ZIP" . -x '*.git*')
-          unzip -l "$ZIP"
-          echo "ZIP=$ZIP" >> $GITHUB_ENV
+          mkdir -p out
+          pack() {
+            VER=$(sed -n 's/^version=//p' "$1/module.prop")
+            ZIP="out/$2-$VER.zip"
+            (cd "$1" && zip -r9 "../$ZIP" . -x '*.git*')
+            unzip -l "$ZIP"
+          }
+          pack module Robinhood-Control
+          pack module-perf Robinhood-Performance
+          ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Robinhood-Control
-          path: ${{ env.ZIP }}
+          name: Robinhood-modules
+          path: out/*.zip
 
       - name: Attach to Release
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.release_tag }}" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${{ inputs.release_tag }}" out/*.zip --clobber --repo "$GITHUB_REPOSITORY"

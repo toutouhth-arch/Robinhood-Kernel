@@ -6,7 +6,7 @@ By **@dv_Achraf** (Telegram).
 
 | | |
 |---|---|
-| Version | **v1.3** |
+| Version | **v1.4** |
 | Linux | **6.6.89** |
 | Root | KernelSU-Next |
 | Tested on | HyperOS 3 (Android 16) |
@@ -16,9 +16,11 @@ By **@dv_Achraf** (Telegram).
 - Based on the stock HyperOS kernel (6.6.89)
 - ColorOS ports support
 - Power profile: less heat, better battery
-- KernelSU-Next built in
+- ADIOS I/O scheduler
+- Baseband-guard: protects critical partitions from root apps
+- KernelSU-Next built in, with SuSFS support
 - Flash with Kernel Flasher or recovery
-- Kernel name: `6.6.89-Robinhood-v1.3`
+- Kernel name: `6.6.89-Robinhood-v1.4`
 
 ## Robinhood Control
 
@@ -28,6 +30,15 @@ Bypass charging module for KernelSU / Magisk:
 - Auto in games
 - Charge limit (default 80%)
 - Low battery guard
+- WebUI in KernelSU Manager
+
+## Robinhood Performance
+
+Performance mode module for KernelSU / Magisk:
+
+- Off / Auto in games / On
+- Adjustable CPU minimum speed (the maximum is not changed)
+- Heat guard
 - WebUI in KernelSU Manager
 
 ## Download
