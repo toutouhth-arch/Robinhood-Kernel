@@ -6,13 +6,13 @@ By **@dv_Achraf** (Telegram).
 
 | | |
 |---|---|
-| Version | **v1.2** |
+| Version | **v1.3** |
 | Base | Android GKI `android15-6.6-2025-06_r30` (**Linux 6.6.89**, same as stock HyperOS 3) |
 | Root | KernelSU-Next (optional) |
 | Tested on | HyperOS 3 (Android 16), OS 3.0.304.0 |
 | Flash | AnyKernel3 zip, boot-only (vendor modules stay stock) |
 
-## Status (v1.2)
+## Status (v1.3)
 
 Tested on a real POCO X7 Pro: boots, and everything tested works: Xiaomi camera
 (photo, video, all lenses), Telegram camera, Bluetooth, Wi-Fi, mobile data,
@@ -30,7 +30,7 @@ calls, touch, charging.
   - TCP BBR as default congestion control: fewer retransmits, shorter radio-on time
   - Dirty page writeback every 15 s instead of 5 s: fewer storage wakeups
 - **KernelSU-Next** built in (optional).
-- **Baseband-guard** (v1.3+, optional, on by default): a kernel security
+- **Baseband-guard** (optional, off by default until tested on a device): a kernel security
   module that blocks root apps and scripts from writing to critical
   partitions (modem, bootloader, nvram, ...), to prevent hard bricks.
   `boot`, `init_boot`, `vendor_boot`, `dtbo`, `vbmeta`, `recovery` stay
@@ -62,7 +62,7 @@ still drop a little.
 
 ## Download
 
-See **Releases**. Flash `Robinhood-v1.2-rodin-kernelsu-next-*.zip`.
+See **Releases**. Flash `Robinhood-v1.3-rodin-kernelsu-next-*.zip`.
 
 ## Flash
 
@@ -76,7 +76,7 @@ Only for rodin. The zip checks the device name before flashing.
 
 1. Open **Actions** → **Build Robinhood Kernel (rodin)** → **Run workflow**.
 2. Options:
-   - `kernel_name`: suffix shown in About phone (default `-Robinhood-v1.2`)
+   - `kernel_name`: suffix shown in About phone (default `-Robinhood-v1.3`)
    - `root`: `kernelsu-next` or `none`
    - `oplus_compat`: ColorOS compatibility on/off
    - `oplus_project`: `0` = read from the Xiaomi bootloader, or the donor device's OPlus project number
@@ -107,16 +107,6 @@ module/                     Robinhood Control module (bypass charging)
 release-notes/              Text of each GitHub Release
 .github/workflows/build.yml GitHub Actions build
 ```
-
-## Credits
-
-- **Google / AOSP**: Android Common Kernel (GKI)
-- **OPlus (OPPO / OnePlus)**: `oplus_project.c`, `oplus_project.h`, `oplus_project_data_ocdt.h`, from [OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6991](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_mt6991) (GPL-2.0). Robinhood changes are marked `Robinhood:` in the source.
-- **KernelSU-Next** team
-- **osm0sis**: AnyKernel3
-- **topjohnwu**: Magisk (arm64 `magiskboot` and `busybox` used in the flashing zip)
-- **crDroid**: prebuilt stock rodin modules used by the KMI check
-- **vc-teahouse**: Baseband-guard (GPL-2.0)
 
 ## License
 

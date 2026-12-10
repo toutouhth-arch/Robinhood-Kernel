@@ -27,9 +27,9 @@ on:
         default: "0"
         type: string
       baseband_guard:
-        description: "Baseband-guard: block root apps from writing modem/bootloader partitions"
+        description: "Baseband-guard: block root apps from writing modem/bootloader partitions (not tested on device yet)"
         required: true
-        default: true
+        default: false
         type: boolean
       power_profile:
         description: "Power profile: less heat, longer battery"
