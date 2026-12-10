@@ -42,7 +42,7 @@ calls, touch, charging.
 - **Flashable on rodin:** AnyKernel3 with arm64 `magiskboot`/`busybox` (from
   Magisk). The stock AnyKernel3 tools are 32-bit and cannot run on rodin's
   64-bit-only Cortex-A725 cores.
-- Kernel name `-Robinhood` in `uname` / About phone.
+- Short kernel name in `uname` / About phone: `6.6.89-Robinhood-v1.3`.
 
 ## Robinhood Control (bypass charging module)
 

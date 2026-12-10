@@ -172,6 +172,8 @@ jobs:
           ls -la dist | head -50
           echo "=== Kernel version ==="
           strings dist/Image | grep -m1 'Linux version' || true
+          strings dist/Image | grep -q "Linux version 6\.[0-9.]*${{ inputs.kernel_name }} " \
+            && echo "Short version string: OK" || echo "::warning::version string is not short"
           echo "=== Robinhood features in Image ==="
           strings dist/Image | grep -E 'Robinhood: |oplusVersion' | sort -u || true
           strings dist/Image | grep -q 'KernelSU' && echo "KernelSU-Next: built in" || echo "KernelSU-Next: not found"

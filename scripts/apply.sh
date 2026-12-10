@@ -86,4 +86,23 @@ echo "==> Robinhood: clean version string (no -dirty)"
 sed -i 's/-dirty//g' "$COMMON/scripts/setlocalversion" || true
 sed -i 's/check_defconfig//' "$COMMON/build.config.gki" || true
 
+# Short uname: "6.6.89-Robinhood-v1.3" instead of
+# "6.6.89-android15-8-g<sha>-Robinhood-v1.3". Wrap setlocalversion and drop
+# everything between the kernel version and our name. Stock vendor modules
+# still load: with MODVERSIONS the kernel ignores the release part of vermagic.
+SLV="$COMMON/scripts/setlocalversion"
+if [ -n "$NAME" ] && [ ! -f "$SLV.orig" ]; then
+	mv "$SLV" "$SLV.orig"
+	cat > "$SLV" <<EOF
+#!/bin/sh
+out=\$("\$(dirname "\$0")/setlocalversion.orig" "\$@") || exit \$?
+name='$NAME'
+case "\$out" in
+*"\$name"*) echo "\${out%%-*}\${name}\${out#*"\$name"}" ;;
+*) echo "\$out" ;;
+esac
+EOF
+	chmod +x "$SLV" "$SLV.orig"
+fi
+
 echo "==> Robinhood: done"
