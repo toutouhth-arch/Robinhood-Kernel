@@ -27,7 +27,7 @@ on:
       url:
         description: "Direct ROM URL (optional; overrides version/md5)"
         required: false
-        default: ""
+        default: "https://cdnorg.d.miui.com/OS4.0.5.0.XOJCNXM/rodin-ota_full-OS4.0.5.0.XOJCNXM-user-17.0-ca8be63449.zip"
         type: string
 
 jobs:
@@ -37,7 +37,8 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq erofs-utils cpio lz4 > /dev/null
+          sudo apt-get install -y -qq erofs-utils cpio lz4 aria2 > /dev/null
+          pip install -q git+https://github.com/vm03/payload_dumper || true
           V=1.3.0
           curl -fsSL -o pd.tgz "https://github.com/ssut/payload-dumper-go/releases/download/$V/payload-dumper-go_${V}_linux_amd64.tar.gz"
           tar xzf pd.tgz payload-dumper-go && sudo mv payload-dumper-go /usr/local/bin/
@@ -63,16 +64,19 @@ jobs:
           curl -sIL "$URL" | grep -i -E 'content-length|accept-ranges' | tail -2
 
       - name: Extract partitions
+        timeout-minutes: 90
         run: |
-          mkdir -p ~/rom && cd ~/rom
-          # remote read with HTTP ranges; fall back to a full download
-          if ! payload-dumper-go -p boot,vendor_boot,vendor_dlkm,system_dlkm -o img "$ROM_URL"; then
+          mkdir -p ~/rom/img && cd ~/rom
+          P=boot,vendor_boot,vendor_dlkm,system_dlkm
+          # 1) read only the needed partitions over HTTP ranges
+          if command -v payload_dumper >/dev/null && timeout 1500 payload_dumper --partitions $P --out img "$ROM_URL"; then
+            echo "Remote read OK"
+          else
+            # 2) fast parallel download of the whole ROM
             echo "Remote read failed, downloading the full ROM"
-            df -h ~
-            curl -fL --retry 3 -o rom.zip "$ROM_URL"
-            unzip -o rom.zip payload.bin && rm rom.zip
-            payload-dumper-go -p boot,vendor_boot,vendor_dlkm,system_dlkm -o img payload.bin
-            rm -f payload.bin
+            aria2c -q -x16 -s16 -k4M --file-allocation=none -o rom.zip "$ROM_URL"
+            payload-dumper-go -p $P -o img rom.zip || { unzip -o rom.zip payload.bin && rm -f rom.zip && payload-dumper-go -p $P -o img payload.bin; }
+            rm -f rom.zip payload.bin
           fi
           ls -la img
 
