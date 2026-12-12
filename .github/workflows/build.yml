@@ -237,10 +237,21 @@ jobs:
         id: kmi
         if: ${{ inputs.image_run_id == '' }}
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           # Stock HyperOS rodin modules (vendor_dlkm, vendor_ramdisk, system_dlkm),
           # as used by AOSP ROMs for rodin.
-          git clone -q --depth=1 -b 16.0 https://github.com/crdroidandroid/android_kernel_xiaomi_rodin ~/stock
+          if [ "${{ inputs.rom }}" = "HyperOS4" ]; then
+            # modules taken from the official HyperOS 4 ROM by stock.yml
+            SRUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/stock.yml/runs?status=success&per_page=20" \
+              --jq '[.workflow_runs[]] | map(select(.display_title != null)) | .[0].id')
+            echo "Stock modules from stock.yml run $SRUN"
+            gh run download "$SRUN" -n stock-modules-HyperOS4 -D ~/stock -R "$GITHUB_REPOSITORY"
+            cat ~/stock/STOCK_KERNEL.txt
+          else
+            git clone -q --depth=1 -b 16.0 https://github.com/crdroidandroid/android_kernel_xiaomi_rodin ~/stock
+          fi
           echo "Kernel built for: ${{ inputs.rom }} (6.6.$ROM_SUBLEVEL)"
           echo "Stock modules: $(strings $(ls ~/stock/vendor_dlkm/*.ko | head -1) | grep -m1 '^vermagic=')"
           SYMVERS=$(find -L ~/kernel/dist ~/kernel/bazel-bin/common/kernel_aarch64 -maxdepth 1 -name 'vmlinux.symvers' 2>/dev/null | head -1)
