@@ -1,0 +1,121 @@
+name: Get stock kernel info and modules from a ROM
+
+# Reads a Xiaomi recovery ROM for rodin straight from Xiaomi's servers
+# (only the needed partitions are downloaded) and saves:
+#  - the stock kernel version (boot)
+#  - the stock modules (vendor_dlkm, system_dlkm, vendor_boot ramdisk)
+# The kernel build uses these modules for its KMI check.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rom:
+        description: "ROM name for the artifact (e.g. HyperOS4)"
+        required: true
+        default: HyperOS4
+        type: string
+      version:
+        description: "ROM version, e.g. OS4.0.5.0.XOJCNXM"
+        required: true
+        default: "OS4.0.5.0.XOJCNXM"
+        type: string
+      md5:
+        description: "ROM MD5 (first 10 characters are enough)"
+        required: false
+        default: "ca8be6344911acd03cc593cd5d015c91"
+        type: string
+      url:
+        description: "Direct ROM URL (optional; overrides version/md5)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  stock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq erofs-utils cpio lz4 > /dev/null
+          V=1.3.0
+          curl -fsSL -o pd.tgz "https://github.com/ssut/payload-dumper-go/releases/download/$V/payload-dumper-go_${V}_linux_amd64.tar.gz"
+          tar xzf pd.tgz payload-dumper-go && sudo mv payload-dumper-go /usr/local/bin/
+          payload-dumper-go -h 2>&1 | head -20 || true
+
+      - name: Find ROM URL
+        run: |
+          URL="${{ inputs.url }}"
+          if [ -z "$URL" ]; then
+            VER="${{ inputs.version }}"
+            M=$(echo "${{ inputs.md5 }}" | cut -c1-10)
+            for host in https://bigota.d.miui.com https://cdnorg.d.miui.com https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com https://ultimateota.d.miui.com; do
+              for av in 17.0 16.0 15.0; do
+                u="$host/$VER/rodin-ota_full-$VER-user-$av-$M.zip"
+                code=$(curl -s -o /dev/null -w '%{http_code}' -I -L --max-time 20 "$u" || true)
+                echo "$code $u"
+                if [ "$code" = "200" ]; then URL=$u; break 2; fi
+              done
+            done
+          fi
+          [ -n "$URL" ] || { echo "ROM URL not found"; exit 1; }
+          echo "ROM_URL=$URL" >> $GITHUB_ENV
+          curl -sIL "$URL" | grep -i -E 'content-length|accept-ranges' | tail -2
+
+      - name: Extract partitions
+        run: |
+          mkdir -p ~/rom && cd ~/rom
+          # remote read with HTTP ranges; fall back to a full download
+          if ! payload-dumper-go -p boot,vendor_boot,vendor_dlkm,system_dlkm -o img "$ROM_URL"; then
+            echo "Remote read failed, downloading the full ROM"
+            df -h ~
+            curl -fL --retry 3 -o rom.zip "$ROM_URL"
+            unzip -o rom.zip payload.bin && rm rom.zip
+            payload-dumper-go -p boot,vendor_boot,vendor_dlkm,system_dlkm -o img payload.bin
+            rm -f payload.bin
+          fi
+          ls -la img
+
+      - name: Kernel version and modules
+        run: |
+          cd ~/rom
+          # arm64 magiskboot is not runnable here; use the x86_64 one from Magisk
+          MAGISK_URL=$(curl -fsSL -H "Authorization: Bearer ${{ github.token }}" https://api.github.com/repos/topjohnwu/Magisk/releases/latest \
+            | python3 -c "import sys,json,re; r=json.load(sys.stdin); print(next(a['browser_download_url'] for a in r['assets'] if re.fullmatch(r'Magisk-v[0-9.]+\.apk', a['name'])))")
+          curl -fsSL -o magisk.apk "$MAGISK_URL"
+          unzip -o -j magisk.apk 'lib/x86_64/libmagiskboot.so' -d mb && chmod +x mb/libmagiskboot.so
+          MB=$PWD/mb/libmagiskboot.so
+
+          mkdir -p out/boot && (cd out/boot && $MB unpack ../../img/boot.img >/dev/null 2>&1 || true)
+          VERSION=$(strings out/boot/kernel | grep -m1 'Linux version')
+          echo "$VERSION" | tee out/STOCK_KERNEL.txt
+
+          mkdir -p out/vendor_dlkm out/system_dlkm out/vendor_ramdisk
+          fsck.erofs --extract=x_vd img/vendor_dlkm.img >/dev/null
+          fsck.erofs --extract=x_sd img/system_dlkm.img >/dev/null
+          find x_vd -name '*.ko' -exec cp {} out/vendor_dlkm/ \;
+          find x_sd -name '*.ko' -exec cp {} out/system_dlkm/ \;
+
+          mkdir -p vb && (cd vb && $MB unpack ../img/vendor_boot.img >/dev/null 2>&1 || true)
+          ls -la vb vb/vendor_ramdisk 2>/dev/null || true
+          for r in vb/vendor_ramdisk/*.cpio vb/ramdisk.cpio; do
+            [ -f "$r" ] || continue
+            mkdir -p x_vr && (cd x_vr && cpio -idm --quiet < "../$r" || true)
+          done
+          find x_vr -name '*.ko' -exec cp {} out/vendor_ramdisk/ \; 2>/dev/null || true
+
+          for d in vendor_dlkm system_dlkm vendor_ramdisk; do echo "$d: $(ls out/$d | wc -l) modules"; done
+          echo "vermagic: $(strings $(ls out/vendor_dlkm/*.ko | head -1) | grep -m1 '^vermagic=')"
+          {
+            echo "### Stock kernel (${{ inputs.version }})"
+            echo '```'; cat out/STOCK_KERNEL.txt
+            for d in vendor_dlkm system_dlkm vendor_ramdisk; do echo "$d: $(ls out/$d | wc -l) modules"; done
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
+          rm -rf out/boot
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stock-modules-${{ inputs.rom }}
+          path: ~/rom/out
+          retention-days: 90
