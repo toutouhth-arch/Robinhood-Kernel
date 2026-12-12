@@ -36,10 +36,18 @@ on:
         required: true
         default: true
         type: boolean
+      rom:
+        description: "Target ROM: the kernel is built on the same GKI release as that ROM's stock kernel"
+        required: true
+        default: HyperOS4
+        type: choice
+        options:
+          - HyperOS3
+          - HyperOS4
       gki_ref:
-        description: "GKI release for common (default 6.6.89, same as stock). Empty = latest android15-6.6-lts"
+        description: "Advanced: override the GKI release for common (empty = the one of the target ROM)"
         required: false
-        default: "refs/tags/android15-6.6-2025-06_r30"
+        default: ""
         type: string
       release_tag:
         description: "Publish a GitHub Release with this tag (e.g. v1.2). Empty = no release"
@@ -101,14 +109,35 @@ jobs:
           repo init -u "$GKI_MANIFEST" -b "$GKI_BRANCH" --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle --optimized-fetch
           cd common
-          if [ -n "${{ inputs.gki_ref }}" ]; then
-            # Build on the same GKI release as the stock kernel, so MediaTek/Xiaomi
-            # vendor modules see the same kernel internals they were built against.
-            git fetch --depth=1 https://android.googlesource.com/kernel/common "${{ inputs.gki_ref }}"
-            git checkout -q FETCH_HEAD
+          # Build on the same GKI release as the ROM's stock kernel, so MediaTek/Xiaomi
+          # vendor modules see the same kernel internals they were built against.
+          #   HyperOS 3: 6.6.89-android15-8-g67b37afd67b4 (2025-06_r30)
+          #   HyperOS 4: 6.6.118-android15-8-gf72a02f47f4b
+          COMMON=https://android.googlesource.com/kernel/common
+          case "${{ inputs.rom }}" in
+            HyperOS3) SUB=89;  REF=refs/tags/android15-6.6-2025-06_r30; SHA=67b37afd67b4 ;;
+            HyperOS4) SUB=118; REF=""; SHA=f72a02f47f4b ;;
+          esac
+          [ -n "${{ inputs.gki_ref }}" ] && REF="${{ inputs.gki_ref }}"
+          if [ -z "$REF" ]; then
+            # find the release tag that points at the stock commit
+            REF=$(git ls-remote --tags $COMMON 'android15-6.6-*' | awk -v s="$SHA" 'index($1, s) == 1 {print $2}' | sed 's/\^{}$//' | head -1)
+            echo "Tag for $SHA: ${REF:-none}"
           fi
+          if [ -n "$REF" ]; then
+            git fetch --depth=1 $COMMON "$REF"
+          else
+            # no tag: fetch the release branch and find the commit
+            git fetch --depth=4000 $COMMON android15-6.6
+            FULL=$(git rev-list FETCH_HEAD | grep -m1 "^$SHA") || { echo "commit $SHA not found"; exit 1; }
+            git checkout -q "$FULL"
+          fi
+          [ -z "${FULL:-}" ] && git checkout -q FETCH_HEAD
           git log -1 --oneline
           grep -m3 -E '^(VERSION|PATCHLEVEL|SUBLEVEL)' Makefile
+          HAVE=$(sed -n 's/^SUBLEVEL = //p' Makefile)
+          [ "$HAVE" = "$SUB" ] || { echo "ERROR: got 6.6.$HAVE, ${{ inputs.rom }} needs 6.6.$SUB"; exit 1; }
+          echo "ROM_SUBLEVEL=$SUB" >> $GITHUB_ENV
           df -h ~
 
       - name: Add KernelSU-Next
@@ -187,6 +216,7 @@ jobs:
           # Stock HyperOS rodin modules (vendor_dlkm, vendor_ramdisk, system_dlkm),
           # as used by AOSP ROMs for rodin.
           git clone -q --depth=1 -b 16.0 https://github.com/crdroidandroid/android_kernel_xiaomi_rodin ~/stock
+          echo "Kernel built for: ${{ inputs.rom }} (6.6.$ROM_SUBLEVEL)"
           echo "Stock modules: $(strings $(ls ~/stock/vendor_dlkm/*.ko | head -1) | grep -m1 '^vermagic=')"
           SYMVERS=$(find -L ~/kernel/dist ~/kernel/bazel-bin/common/kernel_aarch64 -maxdepth 1 -name 'vmlinux.symvers' 2>/dev/null | head -1)
           [ -n "$SYMVERS" ] || SYMVERS=$(find ~/kernel/out -name 'vmlinux.symvers' -path '*kernel_aarch64*' 2>/dev/null | grep -v -E 'kasan|kcsan|16k' | head -1)
@@ -218,6 +248,7 @@ jobs:
           [ -f "$RUNNER_TEMP/prev/KMI_CHECK.txt" ] && cp "$RUNNER_TEMP/prev/KMI_CHECK.txt" ~/upload/
           echo "=== Reused kernel ==="
           strings ~/kernel/dist/Image | grep -m1 'Linux version'
+          echo "ROM_SUBLEVEL=$(strings ~/kernel/dist/Image | grep -m1 -o 'Linux version 6\.6\.[0-9]*' | sed 's/.*6\.6\.//')" >> $GITHUB_ENV
 
       - name: Package AnyKernel3
         run: |
@@ -227,7 +258,13 @@ jobs:
           cp "$GITHUB_WORKSPACE/robinhood/anykernel/anykernel.sh" ak3/anykernel.sh
           cp "$GITHUB_WORKSPACE/robinhood/anykernel/banner" ak3/banner
           NAME='${{ inputs.kernel_name }}'
-          printf 'Version: %s\n' "${NAME#-}" > ak3/version
+          printf 'Version: %s\nROM: %s\n' "${NAME#-}" "${{ inputs.rom }}" > ak3/version
+          # the zip refuses to flash on a ROM with another stock kernel
+          [ -n "$ROM_SUBLEVEL" ] || { echo "ROM_SUBLEVEL missing"; exit 1; }
+          echo "$ROM_SUBLEVEL" > ak3/rom_sublevel
+          echo "${{ inputs.rom }}" > ak3/rom_name
+          IMG_SUB=$(strings kernel/dist/Image | grep -m1 -o 'Linux version 6\.6\.[0-9]*' | sed 's/.*6\.6\.//')
+          [ "$IMG_SUB" = "$ROM_SUBLEVEL" ] || { echo "Image is 6.6.$IMG_SUB, expected 6.6.$ROM_SUBLEVEL"; exit 1; }
           # Flash output shows only Robinhood branding
           sed -i -e '/AnyKernel3 by osm0sis/d' -e "/grep -oE 'AK_BASE/d" ak3/META-INF/com/google/android/update-binary
           if grep -n "AnyKernel3 by" ak3/META-INF/com/google/android/update-binary; then echo "banner not removed"; exit 1; fi
@@ -253,7 +290,7 @@ jobs:
             file ak3/tools/$t | grep -q 'ARM aarch64' || { echo "ERROR: $t is not arm64"; exit 1; }
           done
           cp kernel/dist/Image ak3/Image
-          ZIP="Robinhood${NAME#-Robinhood}-rodin-${{ inputs.root }}-$(date +%Y%m%d).zip"
+          ZIP="Robinhood${NAME#-Robinhood}-${{ inputs.rom }}-rodin-${{ inputs.root }}-$(date +%Y%m%d).zip"
           (cd ak3 && zip -r9 "../$ZIP" . -x '*.placeholder')
           mkdir -p ~/upload && mv "$ZIP" ~/upload/
           cp kernel/dist/Image ~/upload/
@@ -262,7 +299,7 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: Robinhood-rodin-${{ github.run_number }}
+          name: Robinhood-rodin-${{ inputs.rom }}-${{ github.run_number }}
           path: ~/upload/*
 
       - name: Publish GitHub Release
@@ -274,6 +311,15 @@ jobs:
           cd "$GITHUB_WORKSPACE/robinhood"
           NOTES="release-notes/$TAG.md"
           [ -f "$NOTES" ] || { echo "Missing $NOTES"; exit 1; }
-          gh release create "$TAG" ~/upload/*.zip ~/upload/SHA256SUMS.txt $(ls ~/upload/KMI_CHECK.txt 2>/dev/null) \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Robinhood Kernel $TAG for POCO X7 Pro (rodin)" --notes-file "$NOTES"
+          ROMN="${{ inputs.rom }}"
+          cd ~/upload
+          mv SHA256SUMS.txt "SHA256SUMS-$ROMN.txt"
+          [ -f KMI_CHECK.txt ] && mv KMI_CHECK.txt "KMI_CHECK-$ROMN.txt"
+          FILES="$(ls *.zip) SHA256SUMS-$ROMN.txt $(ls KMI_CHECK-$ROMN.txt 2>/dev/null)"
+          # HyperOS 3 and HyperOS 4 builds share one Release
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Robinhood Kernel $TAG for POCO X7 Pro (rodin)" --notes-file "$GITHUB_WORKSPACE/robinhood/$NOTES"
+          fi
