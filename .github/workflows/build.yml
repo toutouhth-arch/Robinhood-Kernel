@@ -127,14 +127,35 @@ jobs:
           if [ -n "$REF" ]; then
             git fetch --depth=1 $COMMON "$REF"
           else
-            # no tag: fetch commit history only (no files) of the android15-6.6
-            # branches, find the full commit id, then fetch just that commit
-            git fetch -q --filter=tree:0 $COMMON '+refs/heads/android15-6.6*:refs/remotes/gki/android15-6.6*'
-            FULL=$(git rev-parse --verify -q "$SHA^{commit}") || { echo "commit $SHA not found"; git branch -r | head -40; exit 1; }
-            echo "Commit: $FULL"
-            git branch -r --contains "$FULL" | head -5
-            git fetch --depth=1 $COMMON "$FULL"
-            git checkout -q "$FULL"
+            # no tag: look for the commit in a fresh history-only (no files) copy
+            # of all android15-6.6 branches
+            G=/tmp/gkihist; git init -q --bare $G
+            git -C $G remote add origin $COMMON
+            git -C $G config remote.origin.promisor true
+            git -C $G config remote.origin.partialclonefilter tree:0
+            git -C $G config remote.origin.fetch '+refs/heads/android15-6.6*:refs/heads/android15-6.6*'
+            timeout 1500 git -C $G fetch -q --filter=tree:0 origin || true
+            FULL=$(git -C $G rev-parse --verify -q "$SHA^{commit}" || true)
+            if [ -n "$FULL" ]; then
+              echo "Commit: $FULL"
+              git -C $G branch --contains "$FULL" | head -5
+              git fetch --depth=1 $COMMON "$FULL"
+              git checkout -q "$FULL"
+            else
+              # last resort: newest release tag with the same SUBLEVEL (same KMI)
+              echo "commit $SHA not found, looking for a 6.6.$SUB release tag"
+              TAG=""
+              for t in $(git ls-remote --tags $COMMON 'android15-6.6-20*' | awk '{print $2}' | grep -v '\^{}' | sed 's#refs/tags/##' | sort -t_ -k1,1r -k2.2,2nr); do
+                ts=$(curl -fsSL "$COMMON/+/refs/tags/$t/Makefile?format=TEXT" | base64 -d | sed -n 's/^SUBLEVEL = //p')
+                echo "$t -> 6.6.$ts"
+                [ "$ts" = "$SUB" ] && { TAG=$t; break; }
+                [ -n "$ts" ] && [ "$ts" -lt "$SUB" ] && break
+              done
+              [ -n "$TAG" ] || { echo "no 6.6.$SUB release found"; exit 1; }
+              git fetch --depth=1 $COMMON "refs/tags/$TAG"
+              git checkout -q FETCH_HEAD
+              FULL=$(git rev-parse HEAD)
+            fi
           fi
           [ -z "${FULL:-}" ] && git checkout -q FETCH_HEAD
           git log -1 --oneline
