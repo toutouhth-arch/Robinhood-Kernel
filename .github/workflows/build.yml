@@ -127,9 +127,13 @@ jobs:
           if [ -n "$REF" ]; then
             git fetch --depth=1 $COMMON "$REF"
           else
-            # no tag: fetch the release branch and find the commit
-            git fetch --depth=4000 $COMMON android15-6.6
-            FULL=$(git rev-list FETCH_HEAD | grep -m1 "^$SHA") || { echo "commit $SHA not found"; exit 1; }
+            # no tag: fetch commit history only (no files) of the android15-6.6
+            # branches, find the full commit id, then fetch just that commit
+            git fetch -q --filter=tree:0 $COMMON '+refs/heads/android15-6.6*:refs/remotes/gki/android15-6.6*'
+            FULL=$(git rev-parse --verify -q "$SHA^{commit}") || { echo "commit $SHA not found"; git branch -r | head -40; exit 1; }
+            echo "Commit: $FULL"
+            git branch -r --contains "$FULL" | head -5
+            git fetch --depth=1 $COMMON "$FULL"
             git checkout -q "$FULL"
           fi
           [ -z "${FULL:-}" ] && git checkout -q FETCH_HEAD
