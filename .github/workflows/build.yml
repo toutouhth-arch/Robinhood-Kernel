@@ -356,6 +356,7 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            PRE=""; case "$TAG" in *test*) PRE="--prerelease";; esac
+            gh release create "$TAG" $FILES $PRE --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "Robinhood Kernel $TAG for POCO X7 Pro (rodin)" --notes-file "$GITHUB_WORKSPACE/robinhood/$NOTES"
           fi

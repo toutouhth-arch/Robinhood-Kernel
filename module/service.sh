@@ -23,13 +23,20 @@ if [ ! -f "$SUSFS_DONE" ] && [ -x "$KSUD" ] && "$KSUD" susfs autoload status >/d
 	esac
 fi
 
+# System profile, TCP and ZRAM settings from the WebUI
+sh "$MODDIR/tune.sh" boot >/dev/null 2>&1
+
 # Never run two watchers
 PIDF=/data/adb/robinhood/guard.pid
 if [ -f "$PIDF" ] && kill -0 "$(cat $PIDF)" 2>/dev/null; then exit 0; fi
 echo $$ > "$PIDF"
 
+n=0
 while true; do
 	sh "$MODDIR/rh.sh" guard >/dev/null 2>&1
+	# The ROM can reset kernel settings now and then: put the profile back every ~10 min
+	n=$((n + 1))
+	if [ $((n % 40)) -eq 0 ]; then sh "$MODDIR/tune.sh" apply >/dev/null 2>&1; fi
 	# Check often only while a charger is connected
 	if grep -q 1 /sys/class/power_supply/usb/online /sys/class/power_supply/ac/online 2>/dev/null; then
 		sleep 10

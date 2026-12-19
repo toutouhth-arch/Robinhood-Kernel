@@ -1,5 +1,5 @@
 #!/system/bin/sh
-ui_print "- Robinhood Control (bypass charging) by @dv_Achraf"
+ui_print "- Robinhood Control (bypass charging, profiles) by @dv_Achraf"
 DEV=$(getprop ro.product.vendor.device); [ -n "$DEV" ] || DEV=$(getprop ro.product.device)
 case "$DEV" in
 	rodin*) ui_print "- Device: $DEV" ;;
@@ -13,5 +13,6 @@ else
 fi
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/rh.sh" 0 0 0755
+set_perm "$MODPATH/tune.sh" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755

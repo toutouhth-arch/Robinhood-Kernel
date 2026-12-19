@@ -45,13 +45,19 @@
                        background: #121916; color: var(--text); font-size: 14px; }
   button { background: var(--accent); color: #062312; border: 0; border-radius: 10px; padding: 10px 14px;
            font-weight: 600; font-size: 14px; width: 100%; margin-top: 10px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .seg button { margin: 0; padding: 9px 2px; font-size: 13px; background: #121916; color: var(--text);
+                border: 1px solid var(--line); }
+  .seg button.sel { background: var(--accent); color: #062312; border-color: var(--accent); }
+  select { background: #121916; color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+           padding: 8px; font-size: 14px; }
   .note { color: var(--muted); font-size: 12px; }
   .err { color: var(--warn); }
 </style>
 </head>
 <body>
   <h1>Robinhood Control</h1>
-  <div class="sub" id="kernel">Bypass charging · POCO X7 Pro (rodin)</div>
+  <div class="sub" id="kernel">Bypass charging · profiles · POCO X7 Pro (rodin)</div>
 
   <div class="card">
     <div class="state">
@@ -66,6 +72,31 @@
       <div class="stat"><b id="temp">–</b><span>Temp</span></div>
       <div class="stat"><b id="cur">–</b><span>Current</span></div>
       <div class="stat"><b id="chg">–</b><span>Charger</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <b>System profile</b>
+    <p class="note" id="profNote">Small run-time tweaks. Off gives everything back.</p>
+    <div class="seg" id="seg">
+      <button data-p="off">Off</button><button data-p="battery">Battery</button>
+      <button data-p="balanced">Balanced</button><button data-p="gaming">Gaming</button>
+    </div>
+    <div class="row">
+      <div><b>Swappiness</b><p><span class="val" id="swapVal">auto</span> · now <span id="curSwap">–</span> · <a href="#" id="swapAuto" style="color:var(--accent)">profile value</a></p></div>
+    </div>
+    <input type="range" id="swappiness" min="0" max="200" step="10" value="100">
+    <div class="row">
+      <div><b>TCP BBR</b><p>Network: <span id="curTcp">–</span></p></div>
+      <label class="switch"><input type="checkbox" id="tcp_bbr"><span class="slider"></span></label>
+    </div>
+    <div class="row" id="perfRow">
+      <div><b>Link Robinhood Performance</b><p>Battery: off · Balanced: auto · Gaming: on</p></div>
+      <label class="switch"><input type="checkbox" id="link_perf"><span class="slider"></span></label>
+    </div>
+    <div class="row">
+      <div><b>ZRAM algorithm</b><p>Applied at next boot · <span id="zNow">–</span></p></div>
+      <select id="zram"><option value="stock">Stock</option><option value="lz4">LZ4</option><option value="zstd">ZSTD</option></select>
     </div>
   </div>
 
@@ -166,6 +197,36 @@ $("limit").addEventListener("change", (e) => setKey("limit", e.target.value));
 $("min_level").addEventListener("input", (e) => $("minVal").textContent = e.target.value);
 $("min_level").addEventListener("change", (e) => setKey("min_level", e.target.value));
 
+
+const TN = "sh /data/adb/modules/robinhood_control/tune.sh";
+async function refreshTune() {
+  const r = await exec(TN + " status");
+  if (r.code !== 0) return;
+  const t = parse(r.out);
+  document.querySelectorAll("#seg button").forEach((b) => b.classList.toggle("sel", b.dataset.p === t.profile));
+  if (document.activeElement !== $("swappiness")) {
+    $("swappiness").value = t.swappiness || t.cur_swappiness || 100;
+    $("swapVal").textContent = t.swappiness ? t.swappiness : "profile";
+  }
+  $("curSwap").textContent = t.cur_swappiness || "–";
+  $("curTcp").textContent = (t.cur_tcp || "–") + (t.bbr_available === "1" ? "" : " (BBR not available)");
+  $("tcp_bbr").checked = t.tcp_bbr === "1"; $("tcp_bbr").disabled = t.bbr_available !== "1";
+  $("link_perf").checked = t.link_perf === "1";
+  $("perfRow").style.display = t.perf_installed === "1" ? "" : "none";
+  if (document.activeElement !== $("zram")) $("zram").value = t.zram || "stock";
+  $("zram").disabled = t.zram_ok !== "1";
+  $("zNow").textContent = t.zram_ok === "1" ? ((t.zram_algo || "?") + (t.zram_last ? " · " + t.zram_last : "")) : "not available on this ROM";
+}
+async function tset(k, v) { await exec(`${TN} set ${k} ${v}`); refreshTune(); }
+document.querySelectorAll("#seg button").forEach((b) =>
+  b.addEventListener("click", async () => { await exec(`${TN} profile ${b.dataset.p}`); refreshTune(); }));
+$("swapAuto").addEventListener("click", (e) => { e.preventDefault(); tset("swappiness", "auto"); });
+$("swappiness").addEventListener("input", (e) => $("swapVal").textContent = e.target.value);
+$("swappiness").addEventListener("change", (e) => tset("swappiness", e.target.value));
+$("tcp_bbr").addEventListener("change", (e) => tset("tcp_bbr", e.target.checked ? 1 : 0));
+$("link_perf").addEventListener("change", (e) => tset("link_perf", e.target.checked ? 1 : 0));
+$("zram").addEventListener("change", (e) => tset("zram", e.target.value));
+
 function renderApps() {
   const q = $("filter").value.trim().toLowerCase();
   const list = allApps.filter((p) => !q || p.toLowerCase().includes(q));
@@ -188,12 +249,12 @@ $("saveGames").addEventListener("click", async () => {
 });
 
 (async () => {
-  await refresh();
+  await refresh(); refreshTune();
   const r = await exec(RH + " apps");
   allApps = r.out.split("\n").map((s) => s.trim()).filter(Boolean);
   games.forEach((g) => { if (!allApps.includes(g)) allApps.push(g); });
   renderApps();
-  setInterval(refresh, 3000);
+  setInterval(() => { refresh(); refreshTune(); }, 3000);
 })();
 </script>
 </body>

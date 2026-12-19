@@ -29,6 +29,8 @@ Bypass charging module for KernelSU / Magisk:
 - Auto in games
 - Charge limit (default 80%)
 - Low battery guard
+- System profiles: Battery / Balanced / Gaming
+- Swappiness, TCP BBR and ZRAM algorithm settings
 - WebUI in KernelSU Manager
 
 ## Robinhood Performance
