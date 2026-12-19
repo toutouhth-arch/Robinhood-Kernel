@@ -7,19 +7,18 @@ By **@dv_Achraf** (Telegram).
 | | |
 |---|---|
 | Version | **v1.4** |
-| Linux | **6.6.118** (HyperOS 4) · **6.6.89** (HyperOS 3) |
+| Linux | **6.6.118** (HyperOS 4) |
 | Root | KernelSU-Next |
-| ROMs | HyperOS 4 (Android 17) · HyperOS 3 (Android 16) |
+| ROMs | HyperOS 4 (Android 17) |
 
 ## Features
 
-- Based on the stock HyperOS kernel of each ROM
+- Based on the stock HyperOS 4 kernel
 - ColorOS ports support
 - Power profile: less heat, better battery
 - Baseband-guard: protects critical partitions from root apps
 - KernelSU-Next built in, with SuSFS support
 - Flash with Kernel Flasher or recovery
-- One zip per ROM: HyperOS 4 and HyperOS 3
 
 ## Robinhood Control
 
